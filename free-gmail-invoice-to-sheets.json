@@ -1,0 +1,257 @@
+{
+  "name": "FREE - Gmail PDF Invoice to Google Sheets (Lite)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Free Lite Template: Gmail PDF Invoice -> Google Sheets\n\n**Setup (5 min):**\n1. Connect **Gmail**, **OpenAI** (or Gemini via HTTP), and **Google Sheets**.\n2. Put your Google Sheet ID inside **CONFIG - Sheet ID**.\n3. Ensure your sheet has 5 header columns: `Invoice_Date`, `Vendor_Name`, `Invoice_Number`, `Currency`, `Total_Amount`.",
+        "height": 200,
+        "width": 420,
+        "color": 5
+      },
+      "id": "b661f889-62b6-5163-9a71-30378404edbb",
+      "name": "Sticky - Lite Quickstart",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -270
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### Want Full Production AP Automation?\nThis Lite workflow extracts 5 basic fields from Gmail PDFs.\n\n**Upgrade to the Pro Kit ($49 one-time)** to unlock:\n- Automatic Duplicate Invoice Blocking (SHA-256 fingerprint)\n- Auto-Renaming & Archiving to Google Drive (`YYYY-MM-DD_Vendor_Amount.pdf`)\n- Smartphone Receipt Vision OCR (Batch Drive folder)\n- One-Click Manager Approval Emails (for bills > $500)\n- Monday 8 AM Weekly Cash-Outflow Digest + Error Guard\n\nGet the Pro Kit -> https://backofficeflows.com/#pricing",
+        "height": 260,
+        "width": 440,
+        "color": 6
+      },
+      "id": "c9ca4415-5ef1-5a4c-a99f-8a89ba92dade",
+      "name": "Sticky - Upgrade to Pro",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        720,
+        -310
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "has:attachment filename:pdf (invoice OR receipt)"
+        },
+        "options": {
+          "downloadAttachments": true,
+          "dataPropertyAttachmentsPrefixName": "attachment_"
+        }
+      },
+      "id": "7d40d951-d8fa-57a6-9982-201ea8a72d8f",
+      "name": "Gmail PDF Trigger",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0f51a481-6884-56d4-b04c-0bb50eb4d83a",
+              "name": "spreadsheet_id",
+              "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "99cb9531-f1c6-57fd-bcec-ad08e93a684a",
+              "name": "sheet_name",
+              "value": "Invoices",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "92ccd875-01ad-5e11-8484-e864b671a270",
+      "name": "CONFIG - Sheet ID",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "attachment_0",
+        "options": {
+          "joinPages": true
+        }
+      },
+      "id": "04ee9846-e887-596d-b92a-a80e7d97fb8d",
+      "name": "Extract PDF Text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', temperature: 0, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: 'Extract invoice fields as strict JSON with keys: invoice_date (YYYY-MM-DD), vendor_name, invoice_number, currency (3-letter ISO), total_amount (number).' }, { role: 'user', content: ($json.text || '').slice(0, 10000) }] }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "68eb633b-8ba7-51f0-b68f-51593703f778",
+      "name": "AI Extract 5 Core Fields",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('CONFIG - Sheet ID').first().json;\nconst raw = $json.choices?.[0]?.message?.content || '{}';\nconst d = JSON.parse(raw);\nreturn [{ json: {\n  spreadsheet_id: cfg.spreadsheet_id,\n  sheet_name: cfg.sheet_name,\n  Invoice_Date: d.invoice_date || '',\n  Vendor_Name: d.vendor_name || 'Unknown',\n  Invoice_Number: d.invoice_number || '',\n  Currency: d.currency || 'USD',\n  Total_Amount: Number(d.total_amount || 0)\n} }];"
+      },
+      "id": "b3fc35a9-b4a8-55af-a560-08e828304f9b",
+      "name": "Parse JSON Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.spreadsheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.sheet_name }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Invoice_Date": "={{ $json.Invoice_Date }}",
+            "Vendor_Name": "={{ $json.Vendor_Name }}",
+            "Invoice_Number": "={{ $json.Invoice_Number }}",
+            "Currency": "={{ $json.Currency }}",
+            "Total_Amount": "={{ $json.Total_Amount }}"
+          }
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      },
+      "id": "e8414ddc-aafd-5919-bb08-5b5393e1e560",
+      "name": "Append to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1200,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Gmail PDF Trigger": {
+      "main": [
+        [
+          {
+            "node": "CONFIG - Sheet ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CONFIG - Sheet ID": {
+      "main": [
+        [
+          {
+            "node": "Extract PDF Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract PDF Text": {
+      "main": [
+        [
+          {
+            "node": "AI Extract 5 Core Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Extract 5 Core Fields": {
+      "main": [
+        [
+          {
+            "node": "Parse JSON Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse JSON Output": {
+      "main": [
+        [
+          {
+            "node": "Append to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "versionId": "f31aea1f-f8a1-507f-823d-e892e58e99df"
+}
